@@ -3,6 +3,7 @@
 #include "../Public/FortGameMode.h"
 #include "../../Erbium/Public/GUI.h"
 #include <unordered_set>
+#include <chrono>
 #include <thread>
 
 namespace
@@ -50,8 +51,8 @@ namespace
             curl_easy_setopt(Curl, CURLOPT_POST, 1L);
             curl_easy_setopt(Curl, CURLOPT_POSTFIELDS, Payload.c_str());
             curl_easy_setopt(Curl, CURLOPT_HTTPHEADER, Headers);
-            curl_easy_setopt(Curl, CURLOPT_CONNECTTIMEOUT_MS, 250L);
-            curl_easy_setopt(Curl, CURLOPT_TIMEOUT_MS, 750L);
+            curl_easy_setopt(Curl, CURLOPT_CONNECTTIMEOUT_MS, 1000L);
+            curl_easy_setopt(Curl, CURLOPT_TIMEOUT_MS, 3000L);
 
             const auto Result = curl_easy_perform(Curl);
             long HttpStatus = 0;
@@ -293,8 +294,9 @@ void GiveAccolade(AFortPlayerControllerAthena* PlayerController, UFortAccoladeIt
     }
 }
 
+std::unordered_map<UFortQuestManager*, std::unordered_map<UObject*, std::chrono::steady_clock::time_point>> RecentChestInteractions;
 std::unordered_map<UFortQuestManager*, std::unordered_set<UFortQuestItemDefinition*>> OncePerMatchMap;
-void ProgressQuest(UFortQuestManager* _this, AFortPlayerControllerAthena* PlayerController, UFortQuestItem* QuestItem, FName BackendName, int Count)
+void ProgressQuest(UFortQuestManager* _this, AFortPlayerControllerAthena* PlayerController, UFortQuestItem* QuestItem, FName BackendName, int Count, UObject* TargetObject)
 {
     auto QuestDefinition = QuestItem->ItemDefinition;
     auto QuestObjectivePtr = QuestItem->Objectives.Search([&](UFortQuestObjectiveInfo* Obj) { return Obj->BackendName == BackendName; });
@@ -314,6 +316,31 @@ void ProgressQuest(UFortQuestManager* _this, AFortPlayerControllerAthena* Player
     auto QuestObjective = *QuestObjectivePtr;
     if (!QuestObjective || Count <= 0 || QuestObjective->RequiredCount <= 0)
         return;
+
+    const auto ObjectiveName = BackendName.ToString();
+    if (ObjectiveName == "daily_athena_loot_chest_v2" && TargetObject)
+    {
+        const auto Now = std::chrono::steady_clock::now();
+        auto& RecentTargets = RecentChestInteractions[_this];
+        for (auto It = RecentTargets.begin(); It != RecentTargets.end();)
+        {
+            if (Now - It->second > std::chrono::seconds(5))
+                It = RecentTargets.erase(It);
+            else
+                ++It;
+        }
+
+        const auto PreviousInteraction = RecentTargets.find(TargetObject);
+        if (PreviousInteraction != RecentTargets.end() &&
+            Now - PreviousInteraction->second <= std::chrono::milliseconds(1500))
+        {
+            PreviousInteraction->second = Now;
+            Diagnostics::Log("[Quests] ignored duplicate chest interaction | objective=%s",
+                             ObjectiveName.c_str());
+            return;
+        }
+        RecentTargets[TargetObject] = Now;
+    }
 
     const auto AchievedCount = QuestObjective->AchievedCount;
     if (AchievedCount >= QuestObjective->RequiredCount)
@@ -508,7 +535,7 @@ void UFortQuestManager::SendStatEvent__Internal(AActor* PlayerController, long l
                         continue;
 
                     Diagnostics::Log("[Quests] Update: %s", Objective.BackendName.ToString().c_str());
-                    ProgressQuest(this, FortPC, Quest, Objective.BackendName, Count);
+                    ProgressQuest(this, FortPC, Quest, Objective.BackendName, Count, TargetObject);
                 }
             }
             else
@@ -557,7 +584,7 @@ void UFortQuestManager::SendStatEvent__Internal(AActor* PlayerController, long l
                             continue;
 
                         Diagnostics::Log("[Quests] Update inline objective: %s", Objective.BackendName.ToString().c_str());
-                        ProgressQuest(this, FortPC, Quest, Objective.BackendName, Count);
+                        ProgressQuest(this, FortPC, Quest, Objective.BackendName, Count, TargetObject);
                     }
                 }
             }
