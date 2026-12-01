@@ -196,19 +196,29 @@ namespace
 
         if (PlayerController->HasCosmeticLoadoutPC())
         {
-            if (Character) PlayerController->CosmeticLoadoutPC.Character = Character;
-            if (Backpack) PlayerController->CosmeticLoadoutPC.Backpack = Backpack;
-            if (Pickaxe) PlayerController->CosmeticLoadoutPC.Pickaxe = Pickaxe;
-            if (Glider) PlayerController->CosmeticLoadoutPC.Glider = Glider;
-            if (Contrail) PlayerController->CosmeticLoadoutPC.SkyDiveContrail = Contrail;
+            if (Character && PlayerController->CosmeticLoadoutPC.HasCharacter())
+                PlayerController->CosmeticLoadoutPC.Character = Character;
+            if (Backpack && PlayerController->CosmeticLoadoutPC.HasBackpack())
+                PlayerController->CosmeticLoadoutPC.Backpack = Backpack;
+            if (Pickaxe && PlayerController->CosmeticLoadoutPC.HasPickaxe())
+                PlayerController->CosmeticLoadoutPC.Pickaxe = Pickaxe;
+            if (Glider && PlayerController->CosmeticLoadoutPC.HasGlider())
+                PlayerController->CosmeticLoadoutPC.Glider = Glider;
+            if (Contrail && PlayerController->CosmeticLoadoutPC.HasSkyDiveContrail())
+                PlayerController->CosmeticLoadoutPC.SkyDiveContrail = Contrail;
         }
         if (PlayerController->HasCustomizationLoadout())
         {
-            if (Character) PlayerController->CustomizationLoadout.Character = Character;
-            if (Backpack) PlayerController->CustomizationLoadout.Backpack = Backpack;
-            if (Pickaxe) PlayerController->CustomizationLoadout.Pickaxe = Pickaxe;
-            if (Glider) PlayerController->CustomizationLoadout.Glider = Glider;
-            if (Contrail) PlayerController->CustomizationLoadout.SkyDiveContrail = Contrail;
+            if (Character && PlayerController->CustomizationLoadout.HasCharacter())
+                PlayerController->CustomizationLoadout.Character = Character;
+            if (Backpack && PlayerController->CustomizationLoadout.HasBackpack())
+                PlayerController->CustomizationLoadout.Backpack = Backpack;
+            if (Pickaxe && PlayerController->CustomizationLoadout.HasPickaxe())
+                PlayerController->CustomizationLoadout.Pickaxe = Pickaxe;
+            if (Glider && PlayerController->CustomizationLoadout.HasGlider())
+                PlayerController->CustomizationLoadout.Glider = Glider;
+            if (Contrail && PlayerController->CustomizationLoadout.HasSkyDiveContrail())
+                PlayerController->CustomizationLoadout.SkyDiveContrail = Contrail;
         }
 
         Diagnostics::Log("[gs-backend] snapshot | account=%s | quests=%d | character=%s | backpack=%s | pickaxe=%s | glider=%s | contrail=%s",
@@ -372,20 +382,30 @@ namespace
             return;
         }
 
-        auto Character = CosmeticLoadout ? CosmeticLoadout->Character : nullptr;
-        if (!Character && CustomizationLoadout)
+        auto Character = CosmeticLoadout && CosmeticLoadout->HasCharacter()
+                             ? CosmeticLoadout->Character
+                             : nullptr;
+        if (!Character && CustomizationLoadout && CustomizationLoadout->HasCharacter())
             Character = CustomizationLoadout->Character;
-        auto Backpack = CosmeticLoadout ? CosmeticLoadout->Backpack : nullptr;
-        if (!Backpack && CustomizationLoadout)
+        auto Backpack = CosmeticLoadout && CosmeticLoadout->HasBackpack()
+                            ? CosmeticLoadout->Backpack
+                            : nullptr;
+        if (!Backpack && CustomizationLoadout && CustomizationLoadout->HasBackpack())
             Backpack = CustomizationLoadout->Backpack;
-        auto Pickaxe = CosmeticLoadout ? CosmeticLoadout->Pickaxe : nullptr;
-        if (!Pickaxe && CustomizationLoadout)
+        auto Pickaxe = CosmeticLoadout && CosmeticLoadout->HasPickaxe()
+                           ? CosmeticLoadout->Pickaxe
+                           : nullptr;
+        if (!Pickaxe && CustomizationLoadout && CustomizationLoadout->HasPickaxe())
             Pickaxe = CustomizationLoadout->Pickaxe;
-        auto Glider = CosmeticLoadout ? CosmeticLoadout->Glider : nullptr;
-        if (!Glider && CustomizationLoadout)
+        auto Glider = CosmeticLoadout && CosmeticLoadout->HasGlider()
+                          ? CosmeticLoadout->Glider
+                          : nullptr;
+        if (!Glider && CustomizationLoadout && CustomizationLoadout->HasGlider())
             Glider = CustomizationLoadout->Glider;
-        auto Contrail = CosmeticLoadout ? CosmeticLoadout->SkyDiveContrail : nullptr;
-        if (!Contrail && CustomizationLoadout)
+        auto Contrail = CosmeticLoadout && CosmeticLoadout->HasSkyDiveContrail()
+                            ? CosmeticLoadout->SkyDiveContrail
+                            : nullptr;
+        if (!Contrail && CustomizationLoadout && CustomizationLoadout->HasSkyDiveContrail())
             Contrail = CustomizationLoadout->SkyDiveContrail;
 
         auto ItemName = [](const UFortItemDefinition* Item) -> std::string
@@ -396,16 +416,16 @@ namespace
             return std::string(Name.begin(), Name.end());
         };
         Diagnostics::Log("[gs-backend] cosmetic loadouts | pc=%s/%s/%s/%s/%s | customization=%s/%s/%s/%s/%s",
-                         ItemName(CosmeticLoadout ? CosmeticLoadout->Character : nullptr).c_str(),
-                         ItemName(CosmeticLoadout ? CosmeticLoadout->Backpack : nullptr).c_str(),
-                         ItemName(CosmeticLoadout ? CosmeticLoadout->Pickaxe : nullptr).c_str(),
-                         ItemName(CosmeticLoadout ? CosmeticLoadout->Glider : nullptr).c_str(),
-                         ItemName(CosmeticLoadout ? CosmeticLoadout->SkyDiveContrail : nullptr).c_str(),
-                         ItemName(CustomizationLoadout ? CustomizationLoadout->Character : nullptr).c_str(),
-                         ItemName(CustomizationLoadout ? CustomizationLoadout->Backpack : nullptr).c_str(),
-                         ItemName(CustomizationLoadout ? CustomizationLoadout->Pickaxe : nullptr).c_str(),
-                         ItemName(CustomizationLoadout ? CustomizationLoadout->Glider : nullptr).c_str(),
-                         ItemName(CustomizationLoadout ? CustomizationLoadout->SkyDiveContrail : nullptr).c_str());
+                         ItemName(CosmeticLoadout && CosmeticLoadout->HasCharacter() ? CosmeticLoadout->Character : nullptr).c_str(),
+                         ItemName(CosmeticLoadout && CosmeticLoadout->HasBackpack() ? CosmeticLoadout->Backpack : nullptr).c_str(),
+                         ItemName(CosmeticLoadout && CosmeticLoadout->HasPickaxe() ? CosmeticLoadout->Pickaxe : nullptr).c_str(),
+                         ItemName(CosmeticLoadout && CosmeticLoadout->HasGlider() ? CosmeticLoadout->Glider : nullptr).c_str(),
+                         ItemName(CosmeticLoadout && CosmeticLoadout->HasSkyDiveContrail() ? CosmeticLoadout->SkyDiveContrail : nullptr).c_str(),
+                         ItemName(CustomizationLoadout && CustomizationLoadout->HasCharacter() ? CustomizationLoadout->Character : nullptr).c_str(),
+                         ItemName(CustomizationLoadout && CustomizationLoadout->HasBackpack() ? CustomizationLoadout->Backpack : nullptr).c_str(),
+                         ItemName(CustomizationLoadout && CustomizationLoadout->HasPickaxe() ? CustomizationLoadout->Pickaxe : nullptr).c_str(),
+                         ItemName(CustomizationLoadout && CustomizationLoadout->HasGlider() ? CustomizationLoadout->Glider : nullptr).c_str(),
+                         ItemName(CustomizationLoadout && CustomizationLoadout->HasSkyDiveContrail() ? CustomizationLoadout->SkyDiveContrail : nullptr).c_str());
         Diagnostics::Log("[gs-backend] selected cosmetics | character=%s | backpack=%s | pickaxe=%s | glider=%s | contrail=%s",
                          ItemName(Character).c_str(), ItemName(Backpack).c_str(),
                          ItemName(Pickaxe).c_str(), ItemName(Glider).c_str(),
@@ -451,11 +471,15 @@ namespace
 
         const FFortAthenaLoadout* AlternateVariantLoadout =
             VariantLoadout == CosmeticLoadout ? CustomizationLoadout : CosmeticLoadout;
-        if ((!VariantLoadout || VariantLoadout->CharacterVariantChannels.Num() == 0) &&
-            AlternateVariantLoadout && AlternateVariantLoadout->CharacterVariantChannels.Num() > 0)
+        auto HasVariants = [](const FFortAthenaLoadout* Loadout)
+        {
+            return Loadout && Loadout->HasCharacterVariantChannels() &&
+                   Loadout->CharacterVariantChannels.Num() > 0;
+        };
+        if (!HasVariants(VariantLoadout) && HasVariants(AlternateVariantLoadout))
             VariantLoadout = AlternateVariantLoadout;
 
-        if (VariantLoadout)
+        if (HasVariants(VariantLoadout))
             for (int32 VariantIndex = 0; VariantIndex < VariantLoadout->CharacterVariantChannels.Num(); ++VariantIndex)
             {
                 auto& VariantChannel = VariantLoadout->CharacterVariantChannels.Get(
