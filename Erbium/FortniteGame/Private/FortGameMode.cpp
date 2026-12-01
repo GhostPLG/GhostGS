@@ -315,7 +315,12 @@ namespace
                 continue;
             }
 
-            std::unordered_map<std::string, int32> ObjectiveProgress;
+            struct FDailyQuestObjectiveProgress
+            {
+                int32 Progress = 0;
+                int32 Target = 0;
+            };
+            std::unordered_map<std::string, FDailyQuestObjectiveProgress> ObjectiveProgress;
             std::istringstream Objectives(Line.substr(SecondSeparator + 1));
             std::string ObjectiveEntry;
             while (std::getline(Objectives, ObjectiveEntry, ','))
@@ -325,14 +330,30 @@ namespace
                     continue;
 
                 const auto ObjectiveName = ObjectiveEntry.substr(0, Separator);
-                const auto ProgressText = ObjectiveEntry.substr(Separator + 1);
+                const auto TargetSeparator = ObjectiveEntry.find(':', Separator + 1);
+                const auto ProgressText = ObjectiveEntry.substr(
+                    Separator + 1,
+                    TargetSeparator == std::string::npos
+                        ? std::string::npos
+                        : TargetSeparator - Separator - 1);
+                const auto TargetText = TargetSeparator == std::string::npos
+                                            ? std::string()
+                                            : ObjectiveEntry.substr(TargetSeparator + 1);
                 if (!IsSafeIdentifier(ObjectiveName) || ProgressText.empty() ||
-                    ProgressText.find_first_not_of("0123456789") != std::string::npos)
+                    ProgressText.find_first_not_of("0123456789") != std::string::npos ||
+                    (!TargetText.empty() &&
+                     TargetText.find_first_not_of("0123456789") != std::string::npos))
                     continue;
 
                 try
                 {
-                    ObjectiveProgress[ObjectiveName] = std::stoi(ProgressText);
+                    FDailyQuestObjectiveProgress ParsedProgress;
+                    ParsedProgress.Progress = std::stoi(ProgressText);
+                    if (!TargetText.empty())
+                        ParsedProgress.Target = std::stoi(TargetText);
+                    if (ParsedProgress.Progress < 0 || ParsedProgress.Target < 0)
+                        continue;
+                    ObjectiveProgress[ObjectiveName] = ParsedProgress;
                 }
                 catch (const std::out_of_range&)
                 {
@@ -347,14 +368,18 @@ namespace
                 const auto BackendObjectiveName = Objective->BackendName.ToString();
                 const auto ObjectiveName = std::string(
                     BackendObjectiveName.begin(), BackendObjectiveName.end());
+                const auto Progress = ObjectiveProgress.find(ObjectiveName);
+                if (Progress != ObjectiveProgress.end())
+                {
+                    if (Progress->second.Target > 0)
+                        Objective->RequiredCount = Progress->second.Target;
+                    Objective->AchievedCount = Progress->second.Progress < Objective->RequiredCount
+                                                   ? Progress->second.Progress
+                                                   : Objective->RequiredCount;
+                }
                 Diagnostics::Log("[gs-backend] quest objective | template=%s | objective=%s | progress=%d/%d",
                                  TemplateId.c_str(), ObjectiveName.c_str(),
                                  Objective->AchievedCount, Objective->RequiredCount);
-                const auto Progress = ObjectiveProgress.find(ObjectiveName);
-                if (Progress != ObjectiveProgress.end())
-                    Objective->AchievedCount = Progress->second < Objective->RequiredCount
-                                                   ? Progress->second
-                                                   : Objective->RequiredCount;
             }
 
             QuestManager->CurrentQuests.Add(QuestItem);
