@@ -98,6 +98,7 @@ public:
     DEFINE_PROP(ItemDescription, FText);
     DEFINE_PROP(Rarity, uint8);
     DEFINE_BITFIELD_PROP(bSupportsQuickbarFocus);
+    DEFINE_PROP(GameplayTags, FGameplayTagContainer);
     DEFINE_PROP(DataList, TArray<FInstancedStruct>);
 
     DEFINE_FUNC(CreateTemporaryItemInstanceBP, UFortItem*);

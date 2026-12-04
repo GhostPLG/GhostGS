@@ -11,6 +11,7 @@ Each push to `main` builds the x64 server and client DLLs and publishes them as 
 ## Features
 - **Version support**: Erbium supports version 3.4 (season 3) to 19.40 (chapter 3 season 1).
 > Erbium also has partial support for 1.7.2 (season 0) to 3.3 (season 3) & 20.00 (chapter 3 season 2) to 30.00 (chapter 5 season 3)
+- **GhostBackend target**: Fortnite 1.11 (CL-3807424) is detected by the existing version code. This remains partial support and needs in-game validation.
 - **Easy to use**: Erbium is designed to be fast & easy to configure for new users.
 
 ## To-do
@@ -23,7 +24,9 @@ Each push to `main` builds the x64 server and client DLLs and publishes them as 
 
 ## GhostBackend integration
 - When using the matching GhostBackend, run the backend and gameserver on the same machine at `127.0.0.1:3551`.
-- The gameserver reads the player's Athena loadout (outfit, backpack, pickaxe, glider, and contrail) and daily quests through the backend's loopback-only internal API, then reports daily quest progress back to the profile.
+- The gameserver reads the player's Athena loadout (outfit, backpack, pickaxe, glider, and contrail) through the backend's loopback-only internal API.
+- The Fortnite 1.11 storefront uses the backend's configured offers and Season 2 Battle Pass rewards; the 25-tier bundle is omitted because no Season 2 bundle offer ID is configured.
+- Daily quests and their progress reporting are disabled for the Fortnite 1.11 backend target until Season 2 quest data is available.
 - Use the **Logs** tab in the GS window to inspect recent integration diagnostics or copy them to the clipboard.
 - Do not forward `/fortnite/api/internal/gs/` through a public reverse proxy.
 

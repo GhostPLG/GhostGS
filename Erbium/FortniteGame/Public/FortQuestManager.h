@@ -195,6 +195,8 @@ public:
     DEFINE_FUNC(HandleQuestUpdated, void);
     DEFINE_FUNC(HandleQuestObjectiveUpdated, void);
 
+    void ProgressOutlivedObjectives(AActor* PlayerController, int32 PlayersOutlived);
+    void ProgressPlacementObjectives(AActor* PlayerController, int32 Place, int32 MaxSquadSize);
     void SendStatEvent__Internal(AActor* PlayerController, long long StatEvent, int32 Count, UObject* TargetObject, FGameplayTagContainer TargetTags, FGameplayTagContainer SourceTags,
                                  FGameplayTagContainer ContextTags, bool* QuestActive, bool* QuestCompleted);
     void SendStatEvent(AActor* PlayerController, long long StatEvent, int32 Count, bool bAllowQueueStatEvent, UObject* TargetObject = nullptr, FGameplayTagContainer TargetTags = FGameplayTagContainer(),

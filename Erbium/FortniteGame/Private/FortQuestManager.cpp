@@ -2,12 +2,31 @@
 #include "../Public/FortQuestManager.h"
 #include "../Public/FortGameMode.h"
 #include "../../Erbium/Public/GUI.h"
-#include <unordered_set>
+#include "../../Erbium/Public/Configuration.h"
 #include <chrono>
+#include <unordered_set>
 #include <thread>
 
 namespace
 {
+    std::string DescribeGameplayTags(const FGameplayTagContainer& Tags)
+    {
+        std::string Result;
+        auto Append = [&Result](const TArray<FGameplayTag>& Values)
+        {
+            for (int32 Index = 0; Index < Values.Num(); Index++)
+            {
+                auto& Tag = Values.Get(Index, FGameplayTag::Size());
+                if (!Result.empty())
+                    Result += ",";
+                Result += Tag.TagName.ToString();
+            }
+        };
+        Append(Tags.GameplayTags);
+        Append(Tags.ParentTags);
+        return Result.empty() ? "none" : Result;
+    }
+
     void ReportDailyQuestProgress(
         AFortPlayerControllerAthena* PlayerController,
         UFortQuestItemDefinition* QuestDefinition,
@@ -19,7 +38,8 @@ namespace
             return;
 
         auto QuestName = QuestDefinition->Name.ToString();
-        if (QuestName.rfind("AthenaDaily", 0) != 0)
+        if (QuestName.rfind("AthenaDaily", 0) != 0 &&
+            QuestName.rfind("Athena_BattlePass_", 0) != 0)
             return;
 
         auto ObjectiveName = BackendName.ToString();
@@ -294,8 +314,8 @@ void GiveAccolade(AFortPlayerControllerAthena* PlayerController, UFortAccoladeIt
     }
 }
 
-std::unordered_map<UFortQuestManager*, std::unordered_map<UObject*, std::chrono::steady_clock::time_point>> RecentChestInteractions;
 std::unordered_map<UFortQuestManager*, std::unordered_set<UFortQuestItemDefinition*>> OncePerMatchMap;
+std::unordered_map<UFortQuestManager*, std::unordered_map<UObject*, std::chrono::steady_clock::time_point>> RecentChestInteractions;
 void ProgressQuest(UFortQuestManager* _this, AFortPlayerControllerAthena* PlayerController, UFortQuestItem* QuestItem, FName BackendName, int Count, UObject* TargetObject)
 {
     auto QuestDefinition = QuestItem->ItemDefinition;
@@ -318,7 +338,9 @@ void ProgressQuest(UFortQuestManager* _this, AFortPlayerControllerAthena* Player
         return;
 
     const auto ObjectiveName = BackendName.ToString();
-    if (ObjectiveName == "daily_athena_loot_chest_v2" && TargetObject)
+    if ((ObjectiveName == "daily_athena_loot_chest_v2" ||
+         ObjectiveName == "daily_battlepass_loot_chest") &&
+        TargetObject)
     {
         const auto Now = std::chrono::steady_clock::now();
         auto& RecentTargets = RecentChestInteractions[_this];
@@ -404,6 +426,89 @@ void ProgressQuest(UFortQuestManager* _this, AFortPlayerControllerAthena* Player
 
 std::unordered_map<AActor*, std::unordered_map<int32_t, int32_t>> CountThresholdMap;
 std::unordered_set<UFortAccoladeItemDefinition*> OnlyOnceMap;
+
+void UFortQuestManager::ProgressOutlivedObjectives(AActor* PlayerController, int32 PlayersOutlived)
+{
+    auto FortPC = PlayerController ? PlayerController->Cast<AFortPlayerControllerAthena>() : nullptr;
+    if (!FortPC || PlayersOutlived <= 0)
+        return;
+
+    for (auto& Quest : CurrentQuests)
+    {
+        if (!Quest || Quest->HasCompletedQuest() || !Quest->ItemDefinition)
+            continue;
+
+        auto QuestDefinition = Quest->ItemDefinition;
+        for (int Index = 0; Index < QuestDefinition->Objectives.Num(); Index++)
+        {
+            auto& Objective = QuestDefinition->Objectives.Get(Index, FFortMcpQuestObjectiveInfo::Size());
+            const auto ObjectiveName = Objective.BackendName.ToString();
+            if (ObjectiveName != "daily_athena_outlive_players_v3" &&
+                ObjectiveName != "daily_athena_outlive_solo_players" &&
+                ObjectiveName != "daily_athena_outlive_squad_players_v2" &&
+                ObjectiveName != "athena_battlepass_outlive_players" &&
+                ObjectiveName != "athena_battlepass_outlive_solo_players" &&
+                ObjectiveName != "athena_battlepass_outlive_squad_players")
+                continue;
+
+            Diagnostics::Log("[Quests] outlived objective matched | objective=%s | delta=%d",
+                             ObjectiveName.c_str(), PlayersOutlived);
+            ProgressQuest(this, FortPC, Quest, Objective.BackendName, PlayersOutlived, nullptr);
+        }
+    }
+}
+
+void UFortQuestManager::ProgressPlacementObjectives(AActor* PlayerController, int32 Place, int32 MaxSquadSize)
+{
+    auto FortPC = PlayerController ? PlayerController->Cast<AFortPlayerControllerAthena>() : nullptr;
+    if (!FortPC || Place < 1)
+        return;
+
+    Diagnostics::Log("[Quests] placement result | place=%d | maxSquadSize=%d | quests=%d",
+                     Place, MaxSquadSize, CurrentQuests.Num());
+
+    for (auto& Quest : CurrentQuests)
+    {
+        if (!Quest || Quest->HasCompletedQuest() || !Quest->ItemDefinition)
+            continue;
+
+        auto QuestDefinition = Quest->ItemDefinition;
+        for (int Index = 0; Index < QuestDefinition->Objectives.Num(); Index++)
+        {
+            auto& Objective = QuestDefinition->Objectives.Get(Index, FFortMcpQuestObjectiveInfo::Size());
+            const auto ObjectiveName = Objective.BackendName.ToString();
+            Diagnostics::Log("[Quests] placement candidate | quest=%s | objective=%s",
+                             QuestDefinition->Name.ToString().c_str(), ObjectiveName.c_str());
+
+            int32 RequiredPlacement = 0;
+            if (MaxSquadSize == 1)
+            {
+                if (ObjectiveName == "daily_athena_solo_top50" ||
+                    ObjectiveName == "athena_battlepass_solo_top50")
+                    RequiredPlacement = 50;
+                else if (ObjectiveName == "daily_athena_solo_top25_v2" ||
+                         ObjectiveName == "athena_battlepass_solo_top25")
+                    RequiredPlacement = 25;
+            }
+            else if (MaxSquadSize == 4)
+            {
+                if (ObjectiveName == "daily_athena_squad_top12" ||
+                    ObjectiveName == "athena_battlepass_squad_top12")
+                    RequiredPlacement = 12;
+                else if (ObjectiveName == "daily_athena_squad_top6_v2" ||
+                         ObjectiveName == "athena_battlepass_squad_top6")
+                    RequiredPlacement = 6;
+            }
+
+            if (RequiredPlacement == 0 || Place > RequiredPlacement)
+                continue;
+
+            Diagnostics::Log("[Quests] placement objective matched | objective=%s | place=%d/%d",
+                             ObjectiveName.c_str(), Place, RequiredPlacement);
+            ProgressQuest(this, FortPC, Quest, Objective.BackendName, 1, nullptr);
+        }
+    }
+}
 
 void UFortQuestManager::SendStatEvent__Internal(AActor* PlayerController, long long StatEvent, int32 Count, UObject* TargetObject, FGameplayTagContainer TargetTags, FGameplayTagContainer SourceTags,
                                                 FGameplayTagContainer ContextTags, bool* QuestActive, bool* QuestCompleted)
@@ -518,24 +623,31 @@ void UFortQuestManager::SendStatEvent__Internal(AActor* PlayerController, long l
                     if (Row->Type != StatEvent)
                         continue;
 
-                    // printf("USA is not in europe %s %d\n", Objective.BackendName.ToString().c_str(), Row->TargetTagContainer.GameplayTags.Num());
-                    if (!TargetTags.HasAll(Row->TargetTagContainer))
-                        continue;
-                    // printf("Passed TT\n");
+                    // [quest-diag] avalia as 4 condicoes separadamente e loga
+                    // o resultado booleano de cada uma, junto do objective e
+                    // da linha do DataTable. Com bPermissiveQuestMatching=true
+                    // as quatro sao ignoradas e a quest progride do mesmo jeito.
+                    const bool bTargetOk = TargetTags.HasAll(Row->TargetTagContainer);
+                    const bool bSourceOk = SourceTags.HasAll(Row->SourceTagContainer);
+                    const bool bContextOk = VersionInfo.FortniteVersion >= 10 ? ContextTags.HasAll(Row->ContextTagContainer) : true;
+                    const bool bConditionOk = IsConditionMet(Row->Condition, TargetTags, SourceTags, ContextTags);
 
-                    if (!SourceTags.HasAll(Row->SourceTagContainer))
-                        continue;
-                    // printf("Passed ST\n");
+                    Diagnostics::Log("[quest-diag] match quest=%s objective=%s row=%s target=%d source=%d context=%d condition=%d",
+                                     QuestDefinition->Name.ToString().c_str(),
+                                     Objective.BackendName.ToString().c_str(),
+                                     Key.ToString().c_str(),
+                                     (int)bTargetOk, (int)bSourceOk, (int)bContextOk, (int)bConditionOk);
+                    if (!bSourceOk)
+                        Diagnostics::Log("[quest-diag] source tags | objective=%s required=%s actual=%s",
+                                         Objective.BackendName.ToString().c_str(),
+                                         DescribeGameplayTags(Row->SourceTagContainer).c_str(),
+                                         DescribeGameplayTags(SourceTags).c_str());
 
-                    if (VersionInfo.FortniteVersion >= 10 && !ContextTags.HasAll(Row->ContextTagContainer))
-                        continue;
-                    // printf("Passed CT\n");
-
-                    if (!IsConditionMet(Row->Condition, TargetTags, SourceTags, ContextTags))
-                        continue;
-
-                    Diagnostics::Log("[Quests] Update: %s", Objective.BackendName.ToString().c_str());
-                    ProgressQuest(this, FortPC, Quest, Objective.BackendName, Count, TargetObject);
+                    if (FConfiguration::bPermissiveQuestMatching || (bTargetOk && bSourceOk && bContextOk && bConditionOk))
+                    {
+                        Diagnostics::Log("[Quests] Update: %s", Objective.BackendName.ToString().c_str());
+                        ProgressQuest(this, FortPC, Quest, Objective.BackendName, Count, TargetObject);
+                    }
                 }
             }
             else
@@ -617,9 +729,15 @@ void UFortQuestManager::SendStatEvent(AActor* PlayerController, long long StatEv
 
     if (Playlist && Playlist->HasGameplayTagContainer())
         ContextTags.AppendTags(Playlist->GameplayTagContainer);
-    AdditionalSourceTags.AppendTags(PlayerSourceTags);
 
-    return SendStatEvent__Internal(PlayerController, StatEvent, Count, TargetObject, TargetTags, AdditionalSourceTags, ContextTags, QuestActive, QuestCompleted);
+    FGameplayTagContainer SourceTags{};
+    SourceTags.AppendTags(AdditionalSourceTags);
+    SourceTags.AppendTags(PlayerSourceTags);
+
+    SendStatEvent__Internal(PlayerController, StatEvent, Count, TargetObject, TargetTags, SourceTags, ContextTags, QuestActive, QuestCompleted);
+
+    SourceTags.GameplayTags.Free();
+    SourceTags.ParentTags.Free();
 }
 
 bool bHasQuestActive = false;
@@ -674,6 +792,15 @@ void UFortQuestManager::PostLoadHook()
     auto QueueStatEventAddr = FindQueueStatEvent();
 
     bHasQueueStatEvent = QueueStatEventAddr != 0;
+
+    // [quest-diag] responde DE IMEDIATO no boot. Em 6.31 a string
+    // "UFortQuestManager::QueueStatEvent..." NAO existe no binario (verificado
+    // por busca), entao o esperado e address=0 e o unico feed de quests e o
+    // SendStatEvent manual do Erbium (ex.: abertura de baus em
+    // ServerAttemptInteract_).
+    Diagnostics::Log("[quest-diag] FindQueueStatEvent=%p bHasQueueStatEvent=%d ver=%.2f",
+                     (void*)QueueStatEventAddr, (int)bHasQueueStatEvent, VersionInfo.FortniteVersion);
+
     Diagnostics::Log("[QuestManager] queue stat event hook %s",
                      bHasQueueStatEvent ? "available" : "unavailable");
     Hooking::Hook(QueueStatEventAddr, QueueStatEvent);

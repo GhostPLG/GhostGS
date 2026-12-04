@@ -20,5 +20,6 @@ struct FConfiguration
     static inline constexpr auto bGUI = true;
     static inline constexpr auto bCustomCrashReporter = true;
     static inline constexpr auto bUseStdoutLog = false;
+    static inline auto bPermissiveQuestMatching = false; // debug only: ignora as 4 checagens de matching e progrida a quest
     static inline constexpr auto WebhookURL = ""; // fill in if you want status to send to a webhook
 };

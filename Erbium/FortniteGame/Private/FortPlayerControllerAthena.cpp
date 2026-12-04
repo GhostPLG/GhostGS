@@ -15,6 +15,18 @@
 #include "../Public/FortWeapon.h"
 #include "../Public/FortVehicleSeatWeaponComponent.h"
 
+static int32 ResolvePlaylistMaxSquadSize()
+{
+    const std::wstring ConfiguredPlaylist = FConfiguration::Playlist;
+    if (ConfiguredPlaylist.find(L"Solo") != std::wstring::npos || ConfiguredPlaylist.find(L"solo") != std::wstring::npos)
+        return 1;
+    if (ConfiguredPlaylist.find(L"Duo") != std::wstring::npos || ConfiguredPlaylist.find(L"duo") != std::wstring::npos)
+        return 2;
+    if (ConfiguredPlaylist.find(L"Squad") != std::wstring::npos || ConfiguredPlaylist.find(L"squad") != std::wstring::npos)
+        return 4;
+    return 0;
+}
+
 void AFortPlayerControllerAthena::GetPlayerViewPoint(AFortPlayerControllerAthena* PlayerController, FVector& Loc, FRotator& Rot)
 {
     if (auto ViewTarget = PlayerController->GetViewTarget())
@@ -1202,10 +1214,28 @@ void AFortPlayerControllerAthena::ClientOnPawnDied(AFortPlayerControllerAthena* 
                 // Interface->GetOwnedGameplayTags(&TargetTags);
             }
 
-            KillerPlayerController->GetQuestManager(1)->SendStatEvent(KillerPlayerController, EFortQuestObjectiveStatEvent::GetKill(), 1, false, PlayerController->Pawn, TargetTags);
+            FGameplayTagContainer WeaponSourceTags{};
+            if (KillerPawn && KillerPawn->CurrentWeapon)
+            {
+                auto Weapon = (AFortWeapon*)KillerPawn->CurrentWeapon;
+                auto WeaponData = Weapon ? Weapon->WeaponData : nullptr;
+                if (WeaponData && WeaponData->HasGameplayTags())
+                    WeaponSourceTags.AppendTags(WeaponData->GameplayTags);
+            }
+
+            KillerPlayerController->GetQuestManager(1)->SendStatEvent(
+                KillerPlayerController,
+                EFortQuestObjectiveStatEvent::GetKill(),
+                1,
+                false,
+                PlayerController->Pawn,
+                TargetTags,
+                WeaponSourceTags);
 
             TargetTags.GameplayTags.Free();
             TargetTags.ParentTags.Free();
+            WeaponSourceTags.GameplayTags.Free();
+            WeaponSourceTags.ParentTags.Free();
         }
 
         static auto IsRespawningAllowedFunc = GameState->GetFunction("IsRespawningAllowed");
@@ -1224,10 +1254,40 @@ void AFortPlayerControllerAthena::ClientOnPawnDied(AFortPlayerControllerAthena* 
         else
             bRespawnAllowed = GameState->Call<bool>(IsRespawningAllowedFunc, PlayerState);
 
-        if (!bRespawnAllowed && (PlayerController->Pawn ? !PlayerController->Pawn->IsDBNO() : true) && PlayerState->HasPlace())
+        if (!bRespawnAllowed && (PlayerController->Pawn ? !PlayerController->Pawn->IsDBNO() : true))
         {
-            PlayerState->Place = GameState->PlayersLeft;
-            PlayerState->OnRep_Place();
+            if (PlayerState->HasPlace())
+            {
+                PlayerState->Place = GameState->PlayersLeft;
+                PlayerState->OnRep_Place();
+            }
+
+            const auto MaxSquadSize = ResolvePlaylistMaxSquadSize();
+            const auto Placement = PlayerState->HasPlace() ? PlayerState->Place : GameState->PlayersLeft;
+            if (auto QuestManager = PlayerController->GetQuestManager(1))
+                QuestManager->ProgressPlacementObjectives(PlayerController, Placement, MaxSquadSize);
+
+            int32 EligibleSurvivors = 0;
+            for (auto& AlivePlayer : GameMode->AlivePlayers)
+            {
+                auto SurvivorController = AlivePlayer ? AlivePlayer->Cast<AFortPlayerControllerAthena>() : nullptr;
+                if (!SurvivorController || SurvivorController == PlayerController || !SurvivorController->PlayerState)
+                    continue;
+
+                auto SurvivorState = (AFortPlayerStateAthena*)SurvivorController->PlayerState;
+                if (MaxSquadSize > 1 && PlayerState->HasTeamIndex() && SurvivorState->HasTeamIndex() &&
+                    PlayerState->TeamIndex == SurvivorState->TeamIndex)
+                    continue;
+
+                auto QuestManager = SurvivorController->GetQuestManager(1);
+                if (!QuestManager)
+                    continue;
+
+                QuestManager->ProgressOutlivedObjectives(SurvivorController, 1);
+                EligibleSurvivors++;
+            }
+            Diagnostics::Log("[Quests] outlived opponents event | eligibleSurvivors=%d | maxSquadSize=%d",
+                             EligibleSurvivors, MaxSquadSize);
 
             AFortWeapon* DamageCauser = nullptr;
             static auto ProjectileBaseClass = FindClass("FortProjectileBase");
@@ -1256,16 +1316,52 @@ void AFortPlayerControllerAthena::ClientOnPawnDied(AFortPlayerControllerAthena* 
                 // static auto SpectatingName = FName(L"Spectating");
                 // PlayerController->StateName = SpectatingName;
                 // PlayerController->ClientGotoState(SpectatingName);
-                PlayerController->Pawn->CharacterMovement->ProcessEvent(PlayerController->Pawn->CharacterMovement->GetFunction("DisableMovement"), nullptr);
+                auto Pawn = PlayerController->Pawn;
+                auto CharacterMovement = Pawn ? Pawn->CharacterMovement : nullptr;
+                auto DisableMovement = CharacterMovement ? CharacterMovement->GetFunction("DisableMovement") : nullptr;
+
+                if (CharacterMovement && DisableMovement)
+                    CharacterMovement->ProcessEvent(DisableMovement, nullptr);
             }
 
-            if (PlayerController->Pawn && KillerPlayerState && KillerPlayerState != PlayerState && KillerPlayerState->Place == 1)
+            if (PlayerController->Pawn && KillerPlayerState && KillerPlayerState != PlayerState &&
+                KillerPlayerState->Place == 1 && KillerPlayerController)
             {
                 /*if (PlayerState->Place == 1)
                 {
                     KillerPlayerState = PlayerState;
                     KillerPawn = (AFortPlayerPawnAthena*)PlayerController->Pawn;
                 }*/
+
+                const auto MaxSquadSize = ResolvePlaylistMaxSquadSize();
+                auto ReportPlacementWin = [MaxSquadSize](AFortPlayerControllerAthena* WinnerController)
+                {
+                    if (!WinnerController)
+                        return;
+
+                    auto QuestManager = WinnerController->GetQuestManager(1);
+                    if (!QuestManager)
+                        return;
+
+                    QuestManager->ProgressPlacementObjectives(WinnerController, 1, MaxSquadSize);
+                };
+                ReportPlacementWin(KillerPlayerController);
+
+                if (MaxSquadSize > 1)
+                {
+                    for (auto& AlivePlayer : GameMode->AlivePlayers)
+                    {
+                        auto TeammateController = AlivePlayer ? AlivePlayer->Cast<AFortPlayerControllerAthena>() : nullptr;
+                        if (!TeammateController || TeammateController == KillerPlayerController || !TeammateController->PlayerState)
+                            continue;
+
+                        auto TeammateState = (AFortPlayerStateAthena*)TeammateController->PlayerState;
+                        if (!TeammateState->HasTeamIndex() || TeammateState->TeamIndex != KillerPlayerState->TeamIndex)
+                            continue;
+
+                        ReportPlacementWin(TeammateController);
+                    }
+                }
 
                 auto KillerWeapon = DamageCauser ? DamageCauser->WeaponData : nullptr;
 
