@@ -19,6 +19,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add gsdiag.txt
-          git commit -m "chore: gsdiag extract survivor logic"
+          git add -f gsdiag.md || true
+          if git diff --cached --quiet; then echo "nada a commitar"; exit 0; fi
+          git commit -m "chore: gsdiag extract survivor logic v2"
           git push
