@@ -483,19 +483,19 @@ void UFortQuestManager::ProgressPlacementObjectives(AActor* PlayerController, in
             int32 RequiredPlacement = 0;
             if (MaxSquadSize == 1)
             {
-                if (ObjectiveName == "daily_athena_solo_top50" ||
+                if ((ObjectiveName == "daily_athena_solo_top50" || ObjectiveName == "daily_athena_solo_top50_v2") ||
                     ObjectiveName == "athena_battlepass_solo_top50")
                     RequiredPlacement = 50;
-                else if (ObjectiveName == "daily_athena_solo_top25_v2" ||
+                else if ((ObjectiveName == "daily_athena_solo_top25_v2" || ObjectiveName == "daily_athena_solo_top25") ||
                          ObjectiveName == "athena_battlepass_solo_top25")
                     RequiredPlacement = 25;
             }
             else if (MaxSquadSize == 4)
             {
-                if (ObjectiveName == "daily_athena_squad_top12" ||
+                if ((ObjectiveName == "daily_athena_squad_top12" || ObjectiveName == "daily_athena_squad_top12_v2") ||
                     ObjectiveName == "athena_battlepass_squad_top12")
                     RequiredPlacement = 12;
-                else if (ObjectiveName == "daily_athena_squad_top6_v2" ||
+                else if ((ObjectiveName == "daily_athena_squad_top6_v2" || ObjectiveName == "daily_athena_squad_top6") ||
                          ObjectiveName == "athena_battlepass_squad_top6")
                     RequiredPlacement = 6;
             }
