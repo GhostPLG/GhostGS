@@ -449,9 +449,6 @@ namespace SettingsAutoRun
     }
 
     const SDK::UObject* g_SprintRow = nullptr;
-    const SDK::UObject* g_SprintCheck = nullptr;
-    bool  g_bLastCheck = false;
-    bool  g_bHaveCheck = false;
 
     bool IsAliveObject(const SDK::UObject* obj)
     {
