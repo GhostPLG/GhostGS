@@ -472,6 +472,7 @@ namespace SettingsAutoRun
             }
 
             static uint8 lastMirror = 255;
+            static uint8 prevRec = 255;
             static bool f8Down = false;
 
             const bool f8Now = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
@@ -479,6 +480,7 @@ namespace SettingsAutoRun
             {
                 g_bSprintByDefault = !g_bSprintByDefault;
                 SaveSprintPref();
+                prevRec = 255;
                 printf("[AutoRunKM] hotkey toggle = %d\n", g_bSprintByDefault ? 1 : 0);
             }
             f8Down = f8Now;
@@ -494,21 +496,31 @@ namespace SettingsAutoRun
                     if (rec != want) *recPtr = want;
                     lastMirror = want;
                 }
-                else if (rec != want)
+                else if (rec != lastMirror)
                 {
-                    if (rec != lastMirror)
+                    if (rec == prevRec)
                     {
-                        g_bSprintByDefault = (rec != 0);
-                        SaveSprintPref();
-                        want = g_bSprintByDefault ? 1 : 0;
-                        printf("[AutoRunKM] toggle UI = %d\n", g_bSprintByDefault ? 1 : 0);
-                        if (rec != want) *recPtr = want;
+                        *recPtr = want;
+                        lastMirror = want;
+                        prevRec = 255;
+                        printf("[AutoRunKM] apply revertido (mantido=%d)\n", (int)want);
                     }
                     else
                     {
-                        *recPtr = want;
+                        prevRec = want;
+                        g_bSprintByDefault = (rec != 0);
+                        SaveSprintPref();
+                        want = g_bSprintByDefault ? 1 : 0;
+                        if (rec != want) *recPtr = want;
+                        lastMirror = want;
+                        printf("[AutoRunKM] toggle UI = %d\n", (int)want);
                     }
+                }
+                else if (rec != want)
+                {
+                    *recPtr = want;
                     lastMirror = want;
+                    prevRec = 255;
                 }
             }
 
