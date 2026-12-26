@@ -480,6 +480,15 @@ void UFortQuestManager::ProgressPlacementObjectives(AActor* PlayerController, in
             Diagnostics::Log("[Quests] placement candidate | quest=%s | objective=%s",
                              QuestDefinition->Name.ToString().c_str(), ObjectiveName.c_str());
 
+            if (ObjectiveName == "daily_athena_play_matches_v3" ||
+                ObjectiveName == "daily_athena_play_matches" ||
+                ObjectiveName == "athena_battlepass_play_matches")
+            {
+                Diagnostics::Log("[Quests] play matches objective matched | objective=%s", ObjectiveName.c_str());
+                ProgressQuest(this, FortPC, Quest, Objective.BackendName, 1, nullptr);
+                continue;
+            }
+
             int32 RequiredPlacement = 0;
             if (MaxSquadSize == 1)
             {
