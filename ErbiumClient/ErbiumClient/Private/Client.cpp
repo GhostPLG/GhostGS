@@ -306,6 +306,31 @@ namespace SettingsAutoRun
         return nullptr;
     }
 
+    AFortPlayerControllerAthena* GetLocalPlayerController()
+    {
+        auto world = UWorld::GetWorld();
+        if (!world || !world->OwningGameInstance) return nullptr;
+        auto& players = world->OwningGameInstance->LocalPlayers;
+        if (players.Num() <= 0 || !players[0]) return nullptr;
+        return (AFortPlayerControllerAthena*)players[0]->PlayerController;
+    }
+
+    void ApplySprintByDefault(AFortPlayerControllerAthena* pc)
+    {
+        if (!pc) return;
+        if (VersionInfo.FortniteVersion >= 5.00) return;
+        if (!pc->HasbWantsToSprint()) return;
+
+        static bool wasEnabled = false;
+
+        if (bEnabled)
+            pc->bWantsToSprint = true;
+        else if (wasEnabled)
+            pc->bWantsToSprint = false;
+
+        wasEnabled = bEnabled;
+    }
+
     void Tick()
     {
         __try
@@ -327,6 +352,8 @@ namespace SettingsAutoRun
                 bEnabled = bNow;
                 printf("[AutoRunKM] estado=%d\n", bEnabled ? 1 : 0);
             }
+
+            ApplySprintByDefault(GetLocalPlayerController());
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
         {

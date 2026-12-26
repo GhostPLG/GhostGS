@@ -15,6 +15,7 @@ public:
 
     DEFINE_BITFIELD_PROP(bBuildFree);
     DEFINE_BITFIELD_PROP(bInfiniteAmmo);
+    DEFINE_BITFIELD_PROP(bWantsToSprint);
     DEFINE_PROP(CheatManager, UFortCheatManager*);
     DEFINE_PROP(CheatClass, TSubclassOf<UObject>);
     DEFINE_PROP(TargetedBuilding, AActor*);
