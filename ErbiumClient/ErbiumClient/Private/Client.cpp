@@ -104,20 +104,14 @@ namespace SettingsAutoRun
         return nullptr;
     }
 
-    void TryAddRow()
+    void EnsureRowOn(const SDK::UObject* OptionsData, int32 InstanceIndex)
     {
-        if (bRowAdded) return;
-
-        const SDK::UObject* OptionsData = SDK::TUObjectArray::FindObject("OptionsData");
-        if (!OptionsData) return;
-        if (!bLoggedOptions) { bLoggedOptions = true; printf("[AutoRunKM] OptionsData encontrado\n"); }
-
         FRawArray* Arr = FindSettingDatas(OptionsData);
-        if (!Arr)
-        {
-            if (!bLoggedScanFail) { bLoggedScanFail = true; printf("[AutoRunKM] array de settings nao encontrada (varredura falhou)\n"); }
-            return;
-        }
+        if (!Arr) return;
+
+        for (int32 i = 0; i < Arr->Num; i++)
+            if (((uint8*)Arr->Data)[i * kSettingDataSize + kOffSettingType] == kTypeInvertAcceptAndBack)
+                return;
 
         int32 Src = -1;
         for (int32 i = 0; i < Arr->Num; i++)
@@ -144,8 +138,27 @@ namespace SettingsAutoRun
         Dst[kOffDisplayOnPC] = 1;
         Arr->Num++;
 
-        bRowAdded = true;
-        printf("[AutoRunKM] linha adicionada (settingType=%d, total=%d)\n", (int)kTypeInvertAcceptAndBack, (int)Arr->Num);
+        printf("[AutoRunKM] linha adicionada (inst=%d, settingType=%d, total=%d)\n", InstanceIndex, (int)kTypeInvertAcceptAndBack, (int)Arr->Num);
+    }
+
+    void TryAddRows()
+    {
+        static FName TargetName(L"OptionsData");
+        int32 Instances = 0;
+        for (int32 i = 0; i < SDK::TUObjectArray::Num(); i++)
+        {
+            const SDK::UObject* Obj = SDK::TUObjectArray::GetObjectByIndex(i);
+            if (Obj && Obj->Name == TargetName)
+            {
+                EnsureRowOn(Obj, Instances);
+                Instances++;
+            }
+        }
+        if (Instances > 0 && !bLoggedOptions)
+        {
+            bLoggedOptions = true;
+            printf("[AutoRunKM] OptionsData instancias=%d\n", Instances);
+        }
     }
 
     const SDK::UObject* FindRecord()
@@ -168,8 +181,8 @@ namespace SettingsAutoRun
         {
             TickCount++;
 
-            if ((TickCount % 60) == 0 && !bRowAdded)
-                TryAddRow();
+            if ((TickCount % 60) == 0)
+                TryAddRows();
 
             if ((TickCount % 120) == 0 && !g_Record)
                 g_Record = FindRecord();
