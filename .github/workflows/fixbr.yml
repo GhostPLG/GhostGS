@@ -1,0 +1,25 @@
+name: fixbr
+
+on: push
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    if: contains(github.event.head_commit.message, 'fixbr')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Patch
+        run: python3 .github/scripts/fixbr.py
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add ErbiumClient/ErbiumClient/Private/Client.cpp
+          if git diff --cached --quiet; then echo "nada a commitar"; exit 0; fi
+          git commit -m "fix(client): chaves no if do F9 (diag rodava todo tick)"
+          git push
