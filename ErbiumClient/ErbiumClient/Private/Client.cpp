@@ -471,15 +471,9 @@ namespace SettingsAutoRun
                 printf("[AutoRunKM] estado=%d\n", bEnabled ? 1 : 0);
             }
 
-            if (g_Record)
-            {
-                uint8* recPtr = (uint8*)g_Record + kOffRecordInvert;
-                const uint8 want = g_bSprintByDefault ? 1 : 0;
-                if (((*recPtr) != 0 ? 1 : 0) != want)
-                    *recPtr = want;
-            }
-
+            static uint8 lastMirror = 255;
             static bool f8Down = false;
+
             const bool f8Now = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
             if (f8Now && !f8Down)
             {
@@ -488,6 +482,35 @@ namespace SettingsAutoRun
                 printf("[AutoRunKM] hotkey toggle = %d\n", g_bSprintByDefault ? 1 : 0);
             }
             f8Down = f8Now;
+
+            if (g_Record)
+            {
+                uint8* recPtr = (uint8*)g_Record + kOffRecordInvert;
+                uint8 want = g_bSprintByDefault ? 1 : 0;
+                const uint8 rec = (*recPtr) != 0 ? 1 : 0;
+
+                if (lastMirror == 255)
+                {
+                    if (rec != want) *recPtr = want;
+                    lastMirror = want;
+                }
+                else if (rec != want)
+                {
+                    if (rec != lastMirror)
+                    {
+                        g_bSprintByDefault = (rec != 0);
+                        SaveSprintPref();
+                        want = g_bSprintByDefault ? 1 : 0;
+                        printf("[AutoRunKM] toggle UI = %d\n", g_bSprintByDefault ? 1 : 0);
+                        if (rec != want) *recPtr = want;
+                    }
+                    else
+                    {
+                        *recPtr = want;
+                    }
+                    lastMirror = want;
+                }
+            }
 
             ApplySprintByDefault(GetLocalPlayerController());
         }
