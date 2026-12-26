@@ -17,7 +17,6 @@ i = 0
 while i < len(out):
     ln = out[i]
     if ln.strip().startswith("if (f9Now") and len(res) > 0:
-        # coletar bloco ate f9Down
         j = i + 1
         body = []
         while j < len(out) and out[j].strip() != "f9Down = f9Now;":
