@@ -341,6 +341,7 @@ namespace SettingsAutoRun
 
     // ---- Sprint by Default: estado proprio (nao usa mais o InvertAcceptAndBack) ----
     bool  g_bSprintByDefault = false;
+    uint8 g_bLastRec = 0;
     bool  g_bHooksTried = false;
 
     const char* SprintPrefFile()
@@ -468,6 +469,30 @@ namespace SettingsAutoRun
             {
                 bEnabled = g_bSprintByDefault;
                 printf("[AutoRunKM] estado=%d\n", bEnabled ? 1 : 0);
+            }
+
+            if (g_Record)
+            {
+                uint8* recPtr = (uint8*)g_Record + kOffRecordInvert;
+                const uint8 rec = (*recPtr) != 0 ? 1 : 0;
+
+                if (rec != g_bLastRec)
+                {
+                    g_bLastRec = rec;
+                    if ((rec != 0) != g_bSprintByDefault)
+                    {
+                        g_bSprintByDefault = (rec != 0);
+                        SaveSprintPref();
+                        printf("[AutoRunKM] toggle UI = %d\n", g_bSprintByDefault ? 1 : 0);
+                    }
+                }
+
+                const uint8 want = g_bSprintByDefault ? 1 : 0;
+                if (rec != want)
+                {
+                    *recPtr = want;
+                    g_bLastRec = want;
+                }
             }
 
             ApplySprintByDefault(GetLocalPlayerController());
