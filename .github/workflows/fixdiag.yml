@@ -1,0 +1,25 @@
+name: fixdiag
+
+on: push
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    if: contains(github.event.head_commit.message, 'fixdiag')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Patch
+        run: python3 .github/scripts/fixdiag.py
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add ErbiumClient/ErbiumClient/Private/Client.cpp
+          if git diff --cached --quiet; then echo "nada a commitar"; exit 0; fi
+          git commit -m "fix(client): mover diagnostico de widgets para fora do __try do Tick (C2712)"
+          git push
