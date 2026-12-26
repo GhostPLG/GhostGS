@@ -7,11 +7,9 @@ if "InvertChangedDetour" in s:
     print("ja aplicado")
     sys.exit(0)
 
-# 1) includes
 if "<fstream>" not in s:
     s = s.replace("#include <windows.h>", "#include <windows.h>\n#include <fstream>", 1)
 
-# 2) novo bloco de estado/hooks antes de "    void Tick()"
 block = r'''    // ---- Sprint by Default: estado proprio (nao usa mais o InvertAcceptAndBack) ----
     bool  g_bSprintByDefault = false;
     bool  g_bHooksTried = false;
@@ -106,14 +104,12 @@ if anchor not in s:
     sys.exit(1)
 s = s.replace(anchor, block + anchor, 1)
 
-# 3) Init: carregar pref e instalar hooks
 init_anchor = "        printf(\"[AutoRunKM] init\\n\");"
 if init_anchor not in s:
     print("ancora init nao encontrada")
     sys.exit(1)
 s = s.replace(init_anchor, init_anchor + "\n        LoadSprintPref();\n        InstallSprintHooks();", 1)
 
-# 4) Tick: trocar leitura do record pelo estado proprio
 a = s.find("            const bool bNow =")
 b = s.find("ApplySprintByDefault(GetLocalPlayerController());")
 if a < 0 or b < 0 or b < a:
