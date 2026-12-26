@@ -448,6 +448,44 @@ namespace SettingsAutoRun
         printf("[AutoRunKM] hooks scan total=%d matched=%d\n", total, matched);
     }
 
+    void DiagWidgets()
+    {
+        printf("[AutoRunKM] === diag widgets SettingType=14 ===\n");
+        const int32 totalObjs = SDK::TUObjectArray::Num();
+        int32 found = 0;
+        for (int32 i = 0; i < totalObjs && found < 12; i++)
+        {
+            const SDK::UObject* obj = SDK::TUObjectArray::GetObjectByIndex(i);
+            if (!obj || !obj->Class) continue;
+
+            auto clsName = obj->Class->Name.ToString();
+            auto objName = obj->Name.ToString();
+            if (strstr(clsName.c_str(), "OptionsMenuSetting") == nullptr &&
+                strstr(objName.c_str(), "OptionsMenuSetting") == nullptr)
+                continue;
+
+            const uint8 st = *(const uint8*)((const uint8*)obj + 0x210);
+            printf("[AutoRunKM] diag obj=%p class=%s name=%s settingType=%d\n",
+                obj, clsName.c_str(), objName.c_str(), (int)st);
+
+            if (st != 14) continue;
+            found++;
+
+            int32 printed = 0;
+            for (const SDK::UField* f = obj->Class->GetChildProperties(); f && printed < 40; f = f->FField_GetNext())
+            {
+                const uint64 flags = *(const uint64*)((const uint8*)f + SDK::Offsets::PropertyFlags);
+                if ((flags & 0x20000) == 0) continue;
+                const uint32 off = *(const uint32*)((const uint8*)f + SDK::Offsets::Offset_Internal);
+                const uint8 val = *(const uint8*)((const uint8*)obj + off);
+                auto pn = f->GetName().ToString();
+                printf("[AutoRunKM] diag   bool %s off=0x%X raw=0x%02X\n", pn.c_str(), off, (int)val);
+                printed++;
+            }
+        }
+        printf("[AutoRunKM] === fim diag (encontrados=%d) ===\n", found);
+    }
+
     void Tick()
     {
         __try
@@ -488,42 +526,7 @@ namespace SettingsAutoRun
             static bool f9Down = false;
             const bool f9Now = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
             if (f9Now && !f9Down)
-            {
-                printf("[AutoRunKM] === diag widgets SettingType=14 ===\n");
-                const int32 totalObjs = SDK::TUObjectArray::Num();
-                int32 found = 0;
-                for (int32 i = 0; i < totalObjs && found < 12; i++)
-                {
-                    const SDK::UObject* obj = SDK::TUObjectArray::GetObjectByIndex(i);
-                    if (!obj || !obj->Class) continue;
-
-                    auto clsName = obj->Class->Name.ToString();
-                    auto objName = obj->Name.ToString();
-                    if (strstr(clsName.c_str(), "OptionsMenuSetting") == nullptr &&
-                        strstr(objName.c_str(), "OptionsMenuSetting") == nullptr)
-                        continue;
-
-                    const uint8 st = *(const uint8*)((const uint8*)obj + 0x210);
-                    printf("[AutoRunKM] diag obj=%p class=%s name=%s settingType=%d\n",
-                        obj, clsName.c_str(), objName.c_str(), (int)st);
-
-                    if (st != 14) continue;
-                    found++;
-
-                    int32 printed = 0;
-                    for (const SDK::UField* p = obj->Class->GetChildProperties(); p && printed < 40; p = p->FField_GetNext())
-                    {
-                        const uint64 flags = *(const uint64*)((const uint8*)p + SDK::Offsets::PropertyFlags);
-                        if ((flags & 0x20000) == 0) continue;
-                        const uint32 off = *(const uint32*)((const uint8*)p + SDK::Offsets::Offset_Internal);
-                        const uint8 val = *(const uint8*)((const uint8*)obj + off);
-                        auto pn = p->GetName().ToString();
-                        printf("[AutoRunKM] diag   bool %s off=0x%X raw=0x%02X\n", pn.c_str(), off, (int)val);
-                        printed++;
-                    }
-                }
-                printf("[AutoRunKM] === fim diag (encontrados=%d) ===\n", found);
-            }
+                DiagWidgets();
             f9Down = f9Now;
 
             if (g_Record)
