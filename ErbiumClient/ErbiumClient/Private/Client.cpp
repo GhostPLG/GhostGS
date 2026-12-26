@@ -69,7 +69,7 @@ namespace SettingsAutoRun
         if (Arr->Num >= Arr->Max)
         {
             const int32 NewMax = Arr->Max > 0 ? Arr->Max * 2 : 64;
-            void* NewData = malloc((size_t)NewMax * kSettingDataSize);
+            void* NewData = FMemory::Malloc((size_t)NewMax * kSettingDataSize);
             if (!NewData) return;
             memcpy(NewData, Arr->Data, (size_t)Arr->Num * kSettingDataSize);
             Arr->Data = NewData;
