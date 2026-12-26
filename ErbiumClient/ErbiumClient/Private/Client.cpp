@@ -460,13 +460,29 @@ namespace SettingsAutoRun
         return SDK::TUObjectArray::GetObjectByIndex(obj->Index) == obj;
     }
 
+    const SDK::UObject* g_SprintText = nullptr;
+    bool  g_bHaveText = false;
+    uint8 g_LastTextRaw[0x18] = { 0 };
+
+    bool ChainContains(const SDK::UObject* obj, const SDK::UObject* ancestor, int maxDepth)
+    {
+        const SDK::UObject* o = obj ? obj->Outer : nullptr;
+        for (int d = 0; d < maxDepth && o; d++)
+        {
+            if (o == ancestor) return true;
+            o = o->Outer;
+        }
+        return false;
+    }
+
     void FindSprintWidgets()
     {
-        if (g_SprintCheck && IsAliveObject(g_SprintCheck) && g_SprintRow && IsAliveObject(g_SprintRow))
+        if (g_SprintRow && IsAliveObject(g_SprintRow) &&
+            g_SprintText && IsAliveObject(g_SprintText))
             return;
 
         g_SprintRow = nullptr;
-        g_SprintCheck = nullptr;
+        g_SprintText = nullptr;
 
         const int32 total = SDK::TUObjectArray::Num();
         for (int32 i = 0; i < total && !g_SprintRow; i++)
@@ -481,116 +497,95 @@ namespace SettingsAutoRun
         }
         if (!g_SprintRow) return;
 
-        for (int32 i = 0; i < total && !g_SprintCheck; i++)
+        const SDK::UObject* rotator = nullptr;
+        for (int32 i = 0; i < total && !rotator; i++)
         {
             const SDK::UObject* obj = SDK::TUObjectArray::GetObjectByIndex(i);
             if (!obj || !obj->Class) continue;
             auto cls = obj->Class->Name.ToString();
-            if (strstr(cls.c_str(), "CheckBox") == nullptr) continue;
+            if (strstr(cls.c_str(), "TextRotator") == nullptr) continue;
+            if (!ChainContains(obj, g_SprintRow, 8)) continue;
+            rotator = obj;
+        }
 
-            const SDK::UObject* o = obj->Outer;
-            for (int depth = 0; depth < 3 && o; depth++)
+        for (int32 i = 0; i < total && !g_SprintText; i++)
+        {
+            const SDK::UObject* obj = SDK::TUObjectArray::GetObjectByIndex(i);
+            if (!obj || !obj->Class) continue;
+            auto cls = obj->Class->Name.ToString();
+            if (strstr(cls.c_str(), "CommonTextBlock") == nullptr) continue;
+            auto nm = obj->Name.ToString();
+            if (nm != "MyText") continue;
+            if (rotator && ChainContains(obj, rotator, 8)) g_SprintText = obj;
+        }
+
+        static const SDK::UObject* loggedRow = nullptr;
+        if (g_SprintRow != loggedRow)
+        {
+            loggedRow = g_SprintRow;
+            printf("[AutoRunKM] sprint row=%p text=%p\n", g_SprintRow, g_SprintText);
+        }
+    }
+
+    bool ReadSprintTextRaw(uint8* outBytes)
+    {
+        if (!g_SprintText || !outBytes) return false;
+        SDK::UObject* tb = (SDK::UObject*)g_SprintText;
+        SDK::UFunction* fn = tb->GetFunction("GetText");
+        if (!fn) return false;
+        auto params = fn->GetParams();
+        if (params.Size == 0 || params.Size > 0x80) return false;
+
+        int32 off = -1, size = 0;
+        for (auto& p : params.NameOffsetMap)
+        {
+            if (p.PropertyFlags & 0x400)
             {
-                if (o == g_SprintRow) { g_SprintCheck = obj; break; }
-                o = o->Outer;
+                off = (int32)p.Offset;
+                size = (int32)p.ElementSize;
+                break;
             }
         }
-        static const SDK::UObject* lastRow = nullptr;
-        const SDK::UObject* prevRow = lastRow;
-        lastRow = g_SprintRow;
-        if (g_SprintRow != prevRow)
-            printf("[AutoRunKM] sprint row=%p check=%p\n", g_SprintRow, g_SprintCheck);
-    }
+        if (off < 0 || size <= 0 || size > 0x18) return false;
 
-    bool ReadCheckState()
-    {
-        if (!g_SprintCheck) return false;
-        SDK::UObject* box = (SDK::UObject*)g_SprintCheck;
-        SDK::UFunction* fn = box->GetFunction("IsChecked");
-        if (!fn)
-        {
-            const uint32 off = box->GetOffset("bIsChecked", 0x20000);
-            if (off != (uint32)-1 && off < 0x2000)
-                return *(const uint8*)((const uint8*)box + off) != 0;
-            return false;
-        }
-        uint8 params[16] = { 0 };
-        box->ProcessEvent(fn, params);
-        return params[0] != 0;
-    }
-
-    void PushCheckState(bool v)
-    {
-        if (!g_SprintCheck || !IsAliveObject(g_SprintCheck)) return;
-        SDK::UObject* box = (SDK::UObject*)g_SprintCheck;
-        SDK::UFunction* fn = box->GetFunction("SetIsChecked");
-        if (!fn) return;
-        uint8 params[16] = { 0 };
-        params[0] = v ? 1 : 0;
-        box->ProcessEvent(fn, params);
+        uint8 buf[0x80] = { 0 };
+        tb->ProcessEvent(fn, buf);
+        memset(outBytes, 0, 0x18);
+        memcpy(outBytes, buf + off, (size_t)size);
+        return true;
     }
 
     void PollCheckBox()
     {
         static ULONGLONG nextFind = 0;
         const ULONGLONG now = GetTickCount64();
-        if (now >= nextFind)
+        if (now >= nextFind) { nextFind = now + 1000; FindSprintWidgets(); }
+        if (!g_SprintText) return;
+        if (!IsAliveObject(g_SprintText))
         {
-            nextFind = now + 1000;
-            FindSprintWidgets();
-        }
-        if (!g_SprintCheck) return;
-        if (!IsAliveObject(g_SprintCheck))
-        {
-            g_SprintCheck = nullptr;
+            g_SprintText = nullptr;
             g_SprintRow = nullptr;
-            g_bHaveCheck = false;
+            g_bHaveText = false;
             return;
         }
 
-        const bool cur = ReadCheckState();
-        if (!g_bHaveCheck)
+        uint8 cur[0x18] = { 0 };
+        if (!ReadSprintTextRaw(cur)) return;
+
+        if (!g_bHaveText)
         {
-            g_bHaveCheck = true;
-            g_bLastCheck = cur;
-            g_bSprintByDefault = cur;
-            SaveSprintPref();
-            printf("[AutoRunKM] checkbox inicial = %d\n", cur ? 1 : 0);
+            g_bHaveText = true;
+            memcpy(g_LastTextRaw, cur, sizeof(cur));
+            printf("[AutoRunKM] texto inicial lido\n");
             return;
         }
-        if (cur != g_bLastCheck)
+        if (memcmp(cur, g_LastTextRaw, sizeof(cur)) != 0)
         {
-            g_bLastCheck = cur;
-            g_bSprintByDefault = cur;
+            memcpy(g_LastTextRaw, cur, sizeof(cur));
+            g_bSprintByDefault = !g_bSprintByDefault;
             SaveSprintPref();
-            printf("[AutoRunKM] checkbox = %d\n", cur ? 1 : 0);
+            printf("[AutoRunKM] toggle pela opcao = %d\n", g_bSprintByDefault ? 1 : 0);
         }
-    }
-
-    void DiagRowChildren()
-    {
-        printf("[AutoRunKM] === diag row kids ===\n");
-        if (!g_SprintRow) { printf("[AutoRunKM] diag row: sem row\n"); return; }
-        const int32 total = SDK::TUObjectArray::Num();
-        int32 n = 0;
-        for (int32 i = 0; i < total && n < 80; i++)
-        {
-            const SDK::UObject* obj = SDK::TUObjectArray::GetObjectByIndex(i);
-            if (!obj || !obj->Class) continue;
-            const SDK::UObject* o = obj->Outer;
-            bool isChild = false;
-            for (int d = 0; d < 8 && o; d++)
-            {
-                if (o == g_SprintRow) { isChild = true; break; }
-                o = o->Outer;
-            }
-            if (!isChild) continue;
-            auto cls = obj->Class->Name.ToString();
-            auto nm = obj->Name.ToString();
-            printf("[AutoRunKM] kid %p class=%s name=%s\n", obj, cls.c_str(), nm.c_str());
-            n++;
-        }
-        printf("[AutoRunKM] === fim kids (%d) ===\n", n);
     }
 
     void DiagWidgets()
@@ -661,9 +656,6 @@ namespace SettingsAutoRun
                 g_bSprintByDefault = !g_bSprintByDefault;
                 SaveSprintPref();
                 printf("[AutoRunKM] hotkey toggle = %d\n", g_bSprintByDefault ? 1 : 0);
-                g_bLastCheck = g_bSprintByDefault;
-                g_bHaveCheck = true;
-                PushCheckState(g_bSprintByDefault);
             }
             f8Down = f8Now;
 
