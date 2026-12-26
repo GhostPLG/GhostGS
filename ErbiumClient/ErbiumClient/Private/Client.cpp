@@ -392,30 +392,51 @@ namespace SettingsAutoRun
         }
     }
 
+    void TryHookObject(const SDK::UObject* obj)
+    {
+        if (!obj) return;
+
+        SDK::UFunction* changed = obj->GetFunction("InvertAcceptAndBackChanged");
+        if (changed && changed->GetNativeFunc() &&
+            changed->GetNativeFunc() != (void*)InvertChangedDetour)
+        {
+            changed->SetNativeFunc((void*)InvertChangedDetour);
+            printf("[AutoRunKM] hook changed em %p\n", obj);
+        }
+
+        SDK::UFunction* getter = obj->GetFunction("GetInvertAcceptAndBack");
+        if (getter && getter->GetNativeFunc() &&
+            getter->GetNativeFunc() != (void*)GetInvertDetour)
+        {
+            getter->SetNativeFunc((void*)GetInvertDetour);
+            printf("[AutoRunKM] hook getter em %p\n", obj);
+        }
+    }
+
     void InstallSprintHooks()
     {
         if (g_bHooksTried) return;
         g_bHooksTried = true;
 
         const SDK::UClass* cls = SDK::FindClass("FortOptionsMenuSetting");
-        if (!cls) { printf("[AutoRunKM] hook: classe FortOptionsMenuSetting nao encontrada\n"); return; }
+        if (cls && cls->GetDefaultObj())
+            TryHookObject(cls->GetDefaultObj());
 
-        const SDK::UObject* cdo = cls->GetDefaultObj();
-        if (!cdo) { printf("[AutoRunKM] hook: sem CDO\n"); return; }
-
-        SDK::UFunction* changed = cdo->GetFunction("InvertAcceptAndBackChanged");
-        SDK::UFunction* getter  = cdo->GetFunction("GetInvertAcceptAndBack");
-        if (!changed || !getter)
+        int32 matched = 0;
+        const int32 total = SDK::TUObjectArray::Num();
+        for (int32 i = 0; i < total; i++)
         {
-            printf("[AutoRunKM] hook: funcoes ausentes changed=%d getter=%d\n",
-                changed ? 1 : 0, getter ? 1 : 0);
-            return;
+            const SDK::UObject* obj = SDK::TUObjectArray::GetObjectByIndex(i);
+            if (!obj) continue;
+
+            auto nameStr = obj->Name.ToString();
+            if (strstr(nameStr.c_str(), "OptionsMenuSetting") == nullptr) continue;
+
+            matched++;
+            TryHookObject(obj);
         }
 
-        if (changed->GetNativeFunc()) changed->SetNativeFunc((void*)InvertChangedDetour);
-        if (getter->GetNativeFunc())  getter->SetNativeFunc((void*)GetInvertDetour);
-
-        printf("[AutoRunKM] hooks instalados\n");
+        printf("[AutoRunKM] hooks scan total=%d matched=%d\n", total, matched);
     }
 
     void Tick()
