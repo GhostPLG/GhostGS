@@ -320,7 +320,14 @@ namespace SettingsAutoRun
     {
         if (!pc) return;
         if (VersionInfo.FortniteVersion >= 5.00) return;
-        if (!pc->HasbWantsToSprint()) return;
+        if (!pc->HasbWantsToSprint())
+        {
+            static bool logged = false;
+            if (!logged) { logged = true; printf("[AutoRunKM] bWantsToSprint ausente no controller\n"); }
+            return;
+        }
+        static bool loggedOn = false;
+        if (bEnabled && !loggedOn) { loggedOn = true; printf("[AutoRunKM] sprint aplicado (bWantsToSprint=1)\n"); }
 
         static bool wasEnabled = false;
 
@@ -352,6 +359,7 @@ namespace SettingsAutoRun
 
     void LoadSprintPref()
     {
+        g_bSprintByDefault = true; // SPRINT_ON_DEFAULT
         std::ifstream f(SprintPrefFile());
         if (!f) return;
         int v = 0;
