@@ -5,6 +5,7 @@
 #include "../Public/FortPlaylistAthena.h"
 
 #include <cstdio>
+#include <windows.h>
 
 // ===== Auto-Run (Teclado/Mouse) - opcao extra nas Configuracoes =====
 namespace SettingsAutoRun
@@ -15,26 +16,56 @@ namespace SettingsAutoRun
     constexpr int32  kOffDisplayOnPC  = 0x64;
     constexpr int32  kOffRecordInvert = 0x0218;
 
-    constexpr uint8  kTypeInvertAcceptAndBack = 14; // unico valor do enum sem linha no OptionsData
+    constexpr uint8  kTypeInvertAcceptAndBack = 14;
     constexpr uint8  kTypeToggleSprint        = 17;
 
     struct FRawArray { void* Data; int32 Num; int32 Max; };
 
     bool bRowAdded = false;
     bool bEnabled  = false;
+    bool bLoggedOptions = false;
+    bool bLoggedRecord  = false;
+    int32 TickCount = 0;
     const SDK::UObject* g_Record = nullptr;
+
+    bool IsReadable(const void* Ptr, size_t Size)
+    {
+        if (!Ptr) return false;
+        MEMORY_BASIC_INFORMATION mbi{};
+        if (VirtualQuery(Ptr, &mbi, sizeof(mbi)) == 0) return false;
+        if (mbi.State != MEM_COMMIT) return false;
+        if (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return false;
+        const uint8* End = (const uint8*)mbi.BaseAddress + mbi.RegionSize;
+        return ((const uint8*)Ptr + Size) <= End;
+    }
+
+    bool LooksLikeSettingDatas(const uint8* Data, int32 Num)
+    {
+        bool bHasToggleSprint = false;
+        for (int32 i = 0; i < Num; i++)
+        {
+            const uint8* E = Data + (size_t)i * kSettingDataSize;
+            if (E[kOffDisplayType] > 6 || E[kOffSettingType] >= 45)
+                return false;
+            if (E[kOffSettingType] == kTypeToggleSprint)
+                bHasToggleSprint = true;
+            if (E[kOffSettingType] == kTypeInvertAcceptAndBack)
+                return false;
+        }
+        return bHasToggleSprint;
+    }
 
     FRawArray* FindSettingDatas(const SDK::UObject* OptionsData)
     {
         auto* Base = (const uint8*)OptionsData;
-        for (int32 Off = 0x28; Off < 0x400; Off += 8)
+        for (int32 Off = 0x28; Off < 0x800; Off += 8)
         {
+            if (!IsReadable(Base + Off, sizeof(FRawArray))) continue;
             auto* Arr = (const FRawArray*)(Base + Off);
-            if (!Arr->Data || Arr->Num < 20 || Arr->Num > 400 || Arr->Max < Arr->Num)
-                continue;
-            auto* First = (const uint8*)Arr->Data;
-            if (First[kOffDisplayType] > 6 || First[kOffSettingType] >= 45)
-                continue;
+            if (!Arr->Data || Arr->Num < 20 || Arr->Num > 400 || Arr->Max < Arr->Num) continue;
+            const size_t Bytes = (size_t)Arr->Num * kSettingDataSize;
+            if (!IsReadable(Arr->Data, Bytes)) continue;
+            if (!LooksLikeSettingDatas((const uint8*)Arr->Data, Arr->Num)) continue;
             return const_cast<FRawArray*>(Arr);
         }
         return nullptr;
@@ -46,16 +77,10 @@ namespace SettingsAutoRun
 
         const SDK::UObject* OptionsData = SDK::TUObjectArray::FindObject("OptionsData");
         if (!OptionsData) return;
+        if (!bLoggedOptions) { bLoggedOptions = true; printf("[AutoRunKM] OptionsData encontrado\n"); }
 
         FRawArray* Arr = FindSettingDatas(OptionsData);
         if (!Arr) return;
-
-        for (int32 i = 0; i < Arr->Num; i++)
-            if (((uint8*)Arr->Data)[i * kSettingDataSize + kOffSettingType] == kTypeInvertAcceptAndBack)
-            {
-                bRowAdded = true;
-                return;
-            }
 
         int32 Src = -1;
         for (int32 i = 0; i < Arr->Num; i++)
@@ -102,16 +127,31 @@ namespace SettingsAutoRun
 
     void Tick()
     {
-        TryAddRow();
-
-        if (!g_Record) g_Record = FindRecord();
-        if (!g_Record) return;
-
-        const bool bNow = *((uint8*)g_Record + kOffRecordInvert) != 0;
-        if (bNow != bEnabled)
+        __try
         {
-            bEnabled = bNow;
-            printf("[AutoRunKM] estado=%d\n", bEnabled ? 1 : 0);
+            TickCount++;
+
+            if ((TickCount % 60) == 0 && !bRowAdded)
+                TryAddRow();
+
+            if ((TickCount % 120) == 0 && !g_Record)
+                g_Record = FindRecord();
+
+            if (!g_Record) return;
+            if (!bLoggedRecord) { bLoggedRecord = true; printf("[AutoRunKM] record encontrado\n"); }
+
+            const bool bNow = *((uint8*)g_Record + kOffRecordInvert) != 0;
+            if (bNow != bEnabled)
+            {
+                bEnabled = bNow;
+                printf("[AutoRunKM] estado=%d\n", bEnabled ? 1 : 0);
+            }
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            bRowAdded = true;
+            g_Record = nullptr;
+            printf("[AutoRunKM] excecao capturada, abortando\n");
         }
     }
 
