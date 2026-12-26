@@ -4,6 +4,123 @@
 #include "../Public/FortPlayerControllerAthena.h"
 #include "../Public/FortPlaylistAthena.h"
 
+#include <cstdio>
+
+// ===== Auto-Run (Teclado/Mouse) - opcao extra nas Configuracoes =====
+namespace SettingsAutoRun
+{
+    constexpr int32  kSettingDataSize = 0x80;
+    constexpr int32  kOffDisplayType  = 0x60;
+    constexpr int32  kOffSettingType  = 0x61;
+    constexpr int32  kOffDisplayOnPC  = 0x64;
+    constexpr int32  kOffRecordInvert = 0x0218;
+
+    constexpr uint8  kTypeInvertAcceptAndBack = 14; // unico valor do enum sem linha no OptionsData
+    constexpr uint8  kTypeToggleSprint        = 17;
+
+    struct FRawArray { void* Data; int32 Num; int32 Max; };
+
+    bool bRowAdded = false;
+    bool bEnabled  = false;
+    const SDK::UObject* g_Record = nullptr;
+
+    FRawArray* FindSettingDatas(const SDK::UObject* OptionsData)
+    {
+        auto* Base = (const uint8*)OptionsData;
+        for (int32 Off = 0x28; Off < 0x400; Off += 8)
+        {
+            auto* Arr = (const FRawArray*)(Base + Off);
+            if (!Arr->Data || Arr->Num < 20 || Arr->Num > 400 || Arr->Max < Arr->Num)
+                continue;
+            auto* First = (const uint8*)Arr->Data;
+            if (First[kOffDisplayType] > 6 || First[kOffSettingType] >= 45)
+                continue;
+            return const_cast<FRawArray*>(Arr);
+        }
+        return nullptr;
+    }
+
+    void TryAddRow()
+    {
+        if (bRowAdded) return;
+
+        const SDK::UObject* OptionsData = SDK::TUObjectArray::FindObject("OptionsData");
+        if (!OptionsData) return;
+
+        FRawArray* Arr = FindSettingDatas(OptionsData);
+        if (!Arr) return;
+
+        for (int32 i = 0; i < Arr->Num; i++)
+            if (((uint8*)Arr->Data)[i * kSettingDataSize + kOffSettingType] == kTypeInvertAcceptAndBack)
+            {
+                bRowAdded = true;
+                return;
+            }
+
+        int32 Src = -1;
+        for (int32 i = 0; i < Arr->Num; i++)
+            if (((uint8*)Arr->Data)[i * kSettingDataSize + kOffSettingType] == kTypeToggleSprint)
+            {
+                Src = i;
+                break;
+            }
+        if (Src < 0) return;
+
+        if (Arr->Num >= Arr->Max)
+        {
+            const int32 NewMax = Arr->Max > 0 ? Arr->Max * 2 : 64;
+            void* NewData = malloc((size_t)NewMax * kSettingDataSize);
+            if (!NewData) return;
+            memcpy(NewData, Arr->Data, (size_t)Arr->Num * kSettingDataSize);
+            Arr->Data = NewData;
+            Arr->Max  = NewMax;
+        }
+
+        auto* Dst = (uint8*)Arr->Data + (size_t)Arr->Num * kSettingDataSize;
+        memcpy(Dst, (uint8*)Arr->Data + (size_t)Src * kSettingDataSize, kSettingDataSize);
+        Dst[kOffSettingType] = kTypeInvertAcceptAndBack;
+        Dst[kOffDisplayOnPC] = 1;
+        Arr->Num++;
+
+        bRowAdded = true;
+        printf("[AutoRunKM] linha adicionada (settingType=%d, total=%d)\n", (int)kTypeInvertAcceptAndBack, (int)Arr->Num);
+    }
+
+    const SDK::UObject* FindRecord()
+    {
+        const SDK::UClass* RecClass = SDK::FindClass("FortClientSettingsRecord");
+        if (!RecClass) return nullptr;
+
+        for (int32 i = 0; i < SDK::TUObjectArray::Num(); i++)
+        {
+            const SDK::UObject* Obj = SDK::TUObjectArray::GetObjectByIndex(i);
+            if (Obj && !Obj->IsDefaultObject() && Obj->Class == RecClass)
+                return Obj;
+        }
+        return nullptr;
+    }
+
+    void Tick()
+    {
+        TryAddRow();
+
+        if (!g_Record) g_Record = FindRecord();
+        if (!g_Record) return;
+
+        const bool bNow = *((uint8*)g_Record + kOffRecordInvert) != 0;
+        if (bNow != bEnabled)
+        {
+            bEnabled = bNow;
+            printf("[AutoRunKM] estado=%d\n", bEnabled ? 1 : 0);
+        }
+    }
+
+    void Init()
+    {
+        printf("[AutoRunKM] init\n");
+    }
+}
+
 bool bEOREnabled = false;
 bool bDisablePreEdits = false;
 inline void* (*SelectResetOG)(void*) = nullptr;
@@ -80,12 +197,15 @@ void ClientThread()
         else if (!GetAsyncKeyState(VK_F3) && !GetAsyncKeyState(VK_F4))
             bPressed = false;
 
+        SettingsAutoRun::Tick();
+
         Sleep(33); // thread runs at 30tps
     }
 }
 
 void Client::Init()
 {
+    SettingsAutoRun::Init();
     UEngine::GetEngine()->GameViewport->ViewportConsole = UGameplayStatics::SpawnObject(UEngine::GetEngine()->ConsoleClass, UEngine::GetEngine()->GameViewport);
 
     if (VersionInfo.FortniteVersion >= 10 || FConfiguration::bForceRespawns)
