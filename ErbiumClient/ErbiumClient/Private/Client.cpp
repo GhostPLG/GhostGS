@@ -474,26 +474,20 @@ namespace SettingsAutoRun
             if (g_Record)
             {
                 uint8* recPtr = (uint8*)g_Record + kOffRecordInvert;
-                const uint8 rec = (*recPtr) != 0 ? 1 : 0;
-
-                if (rec != g_bLastRec)
-                {
-                    g_bLastRec = rec;
-                    if ((rec != 0) != g_bSprintByDefault)
-                    {
-                        g_bSprintByDefault = (rec != 0);
-                        SaveSprintPref();
-                        printf("[AutoRunKM] toggle UI = %d\n", g_bSprintByDefault ? 1 : 0);
-                    }
-                }
-
                 const uint8 want = g_bSprintByDefault ? 1 : 0;
-                if (rec != want)
-                {
+                if (((*recPtr) != 0 ? 1 : 0) != want)
                     *recPtr = want;
-                    g_bLastRec = want;
-                }
             }
+
+            static bool f8Down = false;
+            const bool f8Now = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
+            if (f8Now && !f8Down)
+            {
+                g_bSprintByDefault = !g_bSprintByDefault;
+                SaveSprintPref();
+                printf("[AutoRunKM] hotkey toggle = %d\n", g_bSprintByDefault ? 1 : 0);
+            }
+            f8Down = f8Now;
 
             ApplySprintByDefault(GetLocalPlayerController());
         }
