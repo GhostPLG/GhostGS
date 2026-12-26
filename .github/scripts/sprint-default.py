@@ -2,7 +2,6 @@ import sys
 
 base = "ErbiumClient/ErbiumClient"
 
-# 1) header: adicionar bWantsToSprint
 hp = base + "/Public/FortPlayerControllerAthena.h"
 h = open(hp, encoding="utf-8").read()
 
@@ -17,7 +16,6 @@ if "bWantsToSprint" not in h:
 else:
     print("header ja ok")
 
-# 2) cpp
 cp = base + "/Private/Client.cpp"
 s = open(cp, encoding="utf-8").read()
 
