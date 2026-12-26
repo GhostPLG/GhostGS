@@ -490,6 +490,12 @@ namespace SettingsAutoRun
                 uint8* recPtr = (uint8*)g_Record + kOffRecordInvert;
                 uint8 want = g_bSprintByDefault ? 1 : 0;
                 const uint8 rec = (*recPtr) != 0 ? 1 : 0;
+                static uint8 lastLoggedRec = 255;
+                if (rec != lastLoggedRec)
+                {
+                    lastLoggedRec = rec;
+                    printf("[AutoRunKM] rec mudou = %d (estado=%d)\n", (int)rec, g_bSprintByDefault ? 1 : 0);
+                }
 
                 if (lastMirror == 255)
                 {
