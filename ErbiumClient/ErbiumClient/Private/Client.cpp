@@ -659,8 +659,9 @@ namespace SettingsAutoRun
             static bool f9Down = false;
             const bool f9Now = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
             if (f9Now && !f9Down)
+            {
                 DiagWidgets();
-                DiagRowChildren();
+            }
             f9Down = f9Now;
 
             PollCheckBox();
