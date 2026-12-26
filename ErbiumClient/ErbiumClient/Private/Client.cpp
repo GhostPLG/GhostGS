@@ -801,6 +801,7 @@ namespace SettingsAutoRun
         g_bSprintByDefault = (onOff != 0);
         SaveSprintPref();
         printf("[AutoRunKM] toggle pela opcao = %d\n", g_bSprintByDefault ? 1 : 0);
+        MirrorRecordState();
         LogSprintText("texto novo", g_SprintStr, g_SprintStrLen);
     }
 
@@ -885,6 +886,7 @@ namespace SettingsAutoRun
             f9Down = f9Now;
 
             PollCheckBox();
+            MirrorRecordState(); // MIRROR_EVERY_TICK
 
             ApplySprintByDefault(GetLocalPlayerController());
         }
