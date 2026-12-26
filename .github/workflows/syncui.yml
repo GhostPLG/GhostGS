@@ -1,0 +1,25 @@
+name: syncui
+
+on: push
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    if: contains(github.event.head_commit.message, 'syncui')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Patch
+        run: python3 .github/scripts/syncui.py
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add ErbiumClient/ErbiumClient/Private/Client.cpp
+          if git diff --cached --quiet; then echo "nada a commitar"; exit 0; fi
+          git commit -m "feat(client): escrever o texto On/Off no widget e diagnosticar TextRotator no F10"
+          git push
