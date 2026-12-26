@@ -132,13 +132,25 @@ namespace SettingsAutoRun
             Arr->Max  = NewMax;
         }
 
-        auto* Dst = (uint8*)Arr->Data + (size_t)Arr->Num * kSettingDataSize;
-        memcpy(Dst, (uint8*)Arr->Data + (size_t)Src * kSettingDataSize, kSettingDataSize);
+        auto* Base = (uint8*)Arr->Data;
+
+        // insere logo abaixo do Toggle Sprint (pos = Src + 1)
+        int32 Pos = Src + 1;
+        if (Pos > Arr->Num) Pos = Arr->Num;
+        if (Pos < Arr->Num)
+        {
+            memmove(Base + (size_t)(Pos + 1) * kSettingDataSize,
+                    Base + (size_t)Pos * kSettingDataSize,
+                    (size_t)(Arr->Num - Pos) * kSettingDataSize);
+        }
+
+        auto* Dst = Base + (size_t)Pos * kSettingDataSize;
+        memcpy(Dst, Base + (size_t)Src * kSettingDataSize, kSettingDataSize);
         Dst[kOffSettingType] = kTypeInvertAcceptAndBack;
         Dst[kOffDisplayOnPC] = 1;
         Arr->Num++;
 
-        printf("[AutoRunKM] linha adicionada (inst=%d, settingType=%d, total=%d)\n", InstanceIndex, (int)kTypeInvertAcceptAndBack, (int)Arr->Num);
+        printf("[AutoRunKM] linha inserida apos ToggleSprint (inst=%d, idx=%d, total=%d)\n", InstanceIndex, Pos, (int)Arr->Num);
     }
 
     void TryAddRows()
