@@ -6,6 +6,7 @@
 
 #include <cstdio>
 #include <windows.h>
+#include <fstream>
 
 // ===== Auto-Run (Teclado/Mouse) - opcao extra nas Configuracoes =====
 namespace SettingsAutoRun
@@ -331,6 +332,92 @@ namespace SettingsAutoRun
         wasEnabled = bEnabled;
     }
 
+    // ---- Sprint by Default: estado proprio (nao usa mais o InvertAcceptAndBack) ----
+    bool  g_bSprintByDefault = false;
+    bool  g_bHooksTried = false;
+
+    const char* SprintPrefFile()
+    {
+        static char path[MAX_PATH] = { 0 };
+        if (path[0]) return path;
+        char base[MAX_PATH] = { 0 };
+        DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
+        if (n == 0 || n >= MAX_PATH) return "sprintdefault.txt";
+        char dir[MAX_PATH] = { 0 };
+        snprintf(dir, MAX_PATH, "%s\\GhostGS", base);
+        CreateDirectoryA(dir, nullptr);
+        snprintf(path, MAX_PATH, "%s\\sprintdefault.txt", dir);
+        return path;
+    }
+
+    void LoadSprintPref()
+    {
+        std::ifstream f(SprintPrefFile());
+        if (!f) return;
+        int v = 0;
+        f >> v;
+        g_bSprintByDefault = (v != 0);
+    }
+
+    void SaveSprintPref()
+    {
+        std::ofstream f(SprintPrefFile(), std::ios::trunc);
+        if (f) f << (g_bSprintByDefault ? 1 : 0);
+    }
+
+    void InvertChangedDetour(SDK::UObject* ctx, SDK::FFrame& stack, void* result)
+    {
+        __try
+        {
+            int32 mode = 0;
+            if (stack.Locals) mode = *(int32*)stack.Locals;
+            g_bSprintByDefault = (mode != 0);
+            SaveSprintPref();
+            printf("[AutoRunKM] sprint by default = %d\n", g_bSprintByDefault ? 1 : 0);
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            printf("[AutoRunKM] detour changed excecao\n");
+        }
+    }
+
+    void GetInvertDetour(SDK::UObject* ctx, SDK::FFrame& stack, void* result)
+    {
+        __try
+        {
+            if (result) *(uint8*)result = g_bSprintByDefault ? 1 : 0;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+        }
+    }
+
+    void InstallSprintHooks()
+    {
+        if (g_bHooksTried) return;
+        g_bHooksTried = true;
+
+        const SDK::UClass* cls = SDK::FindClass("FortOptionsMenuSetting");
+        if (!cls) { printf("[AutoRunKM] hook: classe FortOptionsMenuSetting nao encontrada\n"); return; }
+
+        const SDK::UObject* cdo = cls->GetDefaultObj();
+        if (!cdo) { printf("[AutoRunKM] hook: sem CDO\n"); return; }
+
+        SDK::UFunction* changed = cdo->GetFunction("InvertAcceptAndBackChanged");
+        SDK::UFunction* getter  = cdo->GetFunction("GetInvertAcceptAndBack");
+        if (!changed || !getter)
+        {
+            printf("[AutoRunKM] hook: funcoes ausentes changed=%d getter=%d\n",
+                changed ? 1 : 0, getter ? 1 : 0);
+            return;
+        }
+
+        if (changed->GetNativeFunc()) changed->SetNativeFunc((void*)InvertChangedDetour);
+        if (getter->GetNativeFunc())  getter->SetNativeFunc((void*)GetInvertDetour);
+
+        printf("[AutoRunKM] hooks instalados\n");
+    }
+
     void Tick()
     {
         __try
@@ -346,10 +433,11 @@ namespace SettingsAutoRun
             if (!g_Record) return;
             if (!bLoggedRecord) { bLoggedRecord = true; printf("[AutoRunKM] record encontrado\n"); }
 
-            const bool bNow = *((uint8*)g_Record + kOffRecordInvert) != 0;
-            if (bNow != bEnabled)
+            InstallSprintHooks();
+
+            if (g_bSprintByDefault != bEnabled)
             {
-                bEnabled = bNow;
+                bEnabled = g_bSprintByDefault;
                 printf("[AutoRunKM] estado=%d\n", bEnabled ? 1 : 0);
             }
 
@@ -366,6 +454,8 @@ namespace SettingsAutoRun
     void Init()
     {
         printf("[AutoRunKM] init\n");
+        LoadSprintPref();
+        InstallSprintHooks();
     }
 }
 
