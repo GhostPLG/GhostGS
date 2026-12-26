@@ -495,7 +495,11 @@ namespace SettingsAutoRun
                 o = o->Outer;
             }
         }
-        printf("[AutoRunKM] sprint row=%p check=%p\n", g_SprintRow, g_SprintCheck);
+        static const SDK::UObject* lastRow = nullptr;
+        const SDK::UObject* prevRow = lastRow;
+        lastRow = g_SprintRow;
+        if (g_SprintRow != prevRow)
+            printf("[AutoRunKM] sprint row=%p check=%p\n", g_SprintRow, g_SprintCheck);
     }
 
     bool ReadCheckState()
@@ -561,6 +565,32 @@ namespace SettingsAutoRun
             SaveSprintPref();
             printf("[AutoRunKM] checkbox = %d\n", cur ? 1 : 0);
         }
+    }
+
+    void DiagRowChildren()
+    {
+        printf("[AutoRunKM] === diag row kids ===\n");
+        if (!g_SprintRow) { printf("[AutoRunKM] diag row: sem row\n"); return; }
+        const int32 total = SDK::TUObjectArray::Num();
+        int32 n = 0;
+        for (int32 i = 0; i < total && n < 80; i++)
+        {
+            const SDK::UObject* obj = SDK::TUObjectArray::GetObjectByIndex(i);
+            if (!obj || !obj->Class) continue;
+            const SDK::UObject* o = obj->Outer;
+            bool isChild = false;
+            for (int d = 0; d < 8 && o; d++)
+            {
+                if (o == g_SprintRow) { isChild = true; break; }
+                o = o->Outer;
+            }
+            if (!isChild) continue;
+            auto cls = obj->Class->Name.ToString();
+            auto nm = obj->Name.ToString();
+            printf("[AutoRunKM] kid %p class=%s name=%s\n", obj, cls.c_str(), nm.c_str());
+            n++;
+        }
+        printf("[AutoRunKM] === fim kids (%d) ===\n", n);
     }
 
     void DiagWidgets()
@@ -641,6 +671,7 @@ namespace SettingsAutoRun
             const bool f9Now = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
             if (f9Now && !f9Down)
                 DiagWidgets();
+                DiagRowChildren();
             f9Down = f9Now;
 
             PollCheckBox();
