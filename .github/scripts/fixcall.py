@@ -24,7 +24,6 @@ if old in s:
 else:
     print("ancora do F9 nao encontrada")
 
-# remover declaracoes nao usadas
 for decl in ["    const SDK::UObject* g_SprintCheck = nullptr;\n",
              "    bool  g_bLastCheck = false;\n",
              "    bool  g_bHaveCheck = false;\n"]:
